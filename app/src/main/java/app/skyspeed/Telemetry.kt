@@ -10,37 +10,35 @@ import kotlin.math.sqrt
 
 private const val KMH_PER_MPS = 3.6
 private const val SPEED_DECIMAL_LIMIT_KMH = 100
+private const val METERS_PER_MILE = 1609.344
 
-internal enum class Metric(val label: String, val units: List<DisplayUnit>) {
-    SPEED("Velocidad terrestre", listOf(DisplayUnit("km/h", KMH_PER_MPS), DisplayUnit("kt", 3600.0 / 1852), DisplayUnit("mph", 3600.0 / 1609.344))),
-    DISTANCE("Distancia recorrida", listOf(DisplayUnit("km", 0.001, 2), DisplayUnit("NM", 1.0 / 1852, 2))),
-    ALTITUDE("Altitud GNSS", listOf(DisplayUnit("m", 1.0), DisplayUnit("ft", 1.0 / 0.3048))),
-    PRESSURE("Presión ambiente", listOf(DisplayUnit("hPa", 1.0, 1), DisplayUnit("inHg", 1.0 / 33.8638867, 2), DisplayUnit("atm", 1.0 / 1013.25, 3)));
+internal enum class Metric(val units: List<DisplayUnit>) {
+    SPEED(listOf(DisplayUnit("km/h", KMH_PER_MPS), DisplayUnit("kt", 3600.0 / 1852), DisplayUnit("mph", 3600.0 / METERS_PER_MILE))),
+    DISTANCE(listOf(DisplayUnit("km", 0.001, 2), DisplayUnit("NM", 1.0 / 1852, 2), DisplayUnit("mi", 1.0 / METERS_PER_MILE, 2))),
+    ALTITUDE(listOf(DisplayUnit("m", 1.0), DisplayUnit("ft", 1.0 / 0.3048))),
+    PRESSURE(listOf(DisplayUnit("hPa", 1.0, 1), DisplayUnit("inHg", 1.0 / 33.8638867, 2), DisplayUnit("atm", 1.0 / 1013.25, 3)));
 
     fun unitAt(index: Int) = units.getOrElse(index) { units[0] }
 }
 
 internal data class DisplayUnit(val symbol: String, val factor: Double, val decimals: Int = 0) {
-    fun value(raw: Double?, fractionDigits: Int = decimals): String = raw?.let {
-        String.format(spanish, "%,.${fractionDigits}f", it * factor)
+    fun value(raw: Double?, locale: Locale, fractionDigits: Int = decimals): String = raw?.let {
+        String.format(locale, "%,.${fractionDigits}f", it * factor)
     } ?: "—"
 }
 
-internal fun DisplayUnit.speedValue(metersPerSecond: Double?): String {
+internal fun DisplayUnit.speedValue(metersPerSecond: Double?, locale: Locale): String {
     val kmhTenths = metersPerSecond?.let { (it * KMH_PER_MPS * 10).roundToInt() }
     val fractionDigits = if (kmhTenths != null && kmhTenths < SPEED_DECIMAL_LIMIT_KMH * 10) 1 else 0
-    return value(metersPerSecond, fractionDigits)
+    return value(metersPerSecond, locale, fractionDigits)
 }
-
-private val spanish = Locale.forLanguageTag("es-AR")
 
 internal fun elapsedLabel(elapsedMs: Long): String {
     val totalSeconds = elapsedMs / 1000
     return String.format(Locale.ROOT, "%02d:%02d:%02d", totalSeconds / 3600, totalSeconds / 60 % 60, totalSeconds % 60)
 }
 
-internal fun bearingLabel(bearing: Float): String {
-    val sectors = listOf("N", "NE", "E", "SE", "S", "SO", "O", "NO")
+internal fun bearingLabel(bearing: Float, sectors: Array<String>): String {
     val degrees = Math.floorMod(bearing.roundToInt(), 360)
     val sector = sectors[((degrees + 22.5) / 45).toInt() % sectors.size]
     return String.format(Locale.ROOT, "%03d° %s", degrees, sector)
@@ -67,14 +65,21 @@ internal data class TripSummary(
     val maxSpeedMps: Double? = null,
 )
 
+internal data class SensorReading(val available: Boolean = false, val value: Double? = null)
+
+internal data class EnvironmentalReadings(
+    val pressureHpa: SensorReading = SensorReading(),
+    val temperatureCelsius: SensorReading = SensorReading(),
+    val relativeHumidityPercent: SensorReading = SensorReading(),
+)
+
 internal data class Telemetry(
     val gnss: GnssStatus = GnssStatus.PERMISSION_REQUIRED,
     val fix: Fix? = null,
-    val hasBarometer: Boolean = false,
-    val pressureHpa: Double? = null,
+    val environment: EnvironmentalReadings = EnvironmentalReadings(),
     val phase: TripPhase = TripPhase.IDLE,
     val trip: TripSummary = TripSummary(),
-    val error: String? = null,
+    val startError: Boolean = false,
 )
 
 internal class TripRecorder(initial: TripSummary?) {

@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="language_selector">Idioma: %1$s</string>
+    <string name="ground_speed">VELOCIDAD TERRESTRE</string>
+    <string name="elapsed_time">Tiempo transcurrido</string>
+    <string name="maximum_speed">Velocidad máxima</string>
+    <string name="distance_traveled">Distancia recorrida</string>
+    <string name="gnss_altitude">Altitud GNSS</string>
+    <string name="ambient_pressure">Presión ambiente</string>
+    <string name="gnss_course">Rumbo GNSS</string>
+    <string name="ambient_temperature">Temperatura ambiente</string>
+    <string name="relative_humidity">Humedad relativa</string>
+    <string name="mean_sea_level">Nivel del mar</string>
+    <string name="wgs84_ellipsoid">Elipsoide WGS84</string>
+    <string name="barometer_unavailable">Barómetro no disponible</string>
+    <string name="waiting_for_sensor">Esperando lectura</string>
+    <string name="sensor_unavailable">No disponible</string>
+    <string name="allow_precise_location">Permitir ubicación precisa</string>
+    <string name="gnss_unavailable">GNSS no disponible</string>
+    <string name="enable_location">Activar ubicación</string>
+    <string name="gnss_searching">Buscando señal GNSS</string>
+    <string name="gnss_weak">Señal débil · ± %1$d m</string>
+    <string name="gnss_connected">GNSS conectado · ± %1$d m</string>
+    <string name="change_speed_unit">Cambiar unidad de velocidad</string>
+    <string name="change_unit_for">Cambiar unidad de %1$s</string>
+    <string name="start_trip">Iniciar recorrido</string>
+    <string name="starting_trip">Iniciando…</string>
+    <string name="pause_trip">Pausar</string>
+    <string name="resume_trip">Reanudar</string>
+    <string name="reset_trip">Reiniciar</string>
+    <string name="reset_trip_question">¿Reiniciar el recorrido?</string>
+    <string name="reset_trip_detail">Se borrarán el tiempo, la distancia y la velocidad máxima del recorrido actual.</string>
+    <string name="cancel">Cancelar</string>
+    <string name="start_trip_error">No se pudo iniciar el recorrido. Revisá la ubicación y volvé a intentar.</string>
+    <string name="trip_notification_channel">Recorridos</string>
+    <string name="trip_notification_title">SkySpeed · Recorrido en curso</string>
+    <string name="trip_notification_message">Tocá para abrir el tablero.</string>
+    <string-array name="bearing_sectors">
+        <item>N</item><item>NE</item><item>E</item><item>SE</item><item>S</item><item>SO</item><item>O</item><item>NO</item>
+    </string-array>
+</resources>

@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="language_selector">Idioma: %1$s</string>
+    <string name="ground_speed">VELOCIDADE NO SOLO</string>
+    <string name="elapsed_time">Tempo decorrido</string>
+    <string name="maximum_speed">Velocidade máxima</string>
+    <string name="distance_traveled">Distância percorrida</string>
+    <string name="gnss_altitude">Altitude GNSS</string>
+    <string name="ambient_pressure">Pressão ambiente</string>
+    <string name="gnss_course">Rumo GNSS</string>
+    <string name="ambient_temperature">Temperatura ambiente</string>
+    <string name="relative_humidity">Umidade relativa</string>
+    <string name="mean_sea_level">Nível do mar</string>
+    <string name="wgs84_ellipsoid">Elipsoide WGS84</string>
+    <string name="barometer_unavailable">Barômetro indisponível</string>
+    <string name="waiting_for_sensor">Aguardando leitura</string>
+    <string name="sensor_unavailable">Indisponível</string>
+    <string name="allow_precise_location">Permitir localização precisa</string>
+    <string name="gnss_unavailable">GNSS indisponível</string>
+    <string name="enable_location">Ativar localização</string>
+    <string name="gnss_searching">Buscando sinal GNSS</string>
+    <string name="gnss_weak">Sinal fraco · ± %1$d m</string>
+    <string name="gnss_connected">GNSS conectado · ± %1$d m</string>
+    <string name="change_speed_unit">Alterar unidade de velocidade</string>
+    <string name="change_unit_for">Alterar unidade de %1$s</string>
+    <string name="start_trip">Iniciar trajeto</string>
+    <string name="starting_trip">Iniciando…</string>
+    <string name="pause_trip">Pausar</string>
+    <string name="resume_trip">Retomar</string>
+    <string name="reset_trip">Zerar</string>
+    <string name="reset_trip_question">Zerar este trajeto?</string>
+    <string name="reset_trip_detail">O tempo decorrido, a distância e a velocidade máxima deste trajeto serão apagados.</string>
+    <string name="cancel">Cancelar</string>
+    <string name="start_trip_error">Não foi possível iniciar o trajeto. Confira as configurações de localização e tente novamente.</string>
+    <string name="trip_notification_channel">Trajetos</string>
+    <string name="trip_notification_title">SkySpeed · Trajeto em andamento</string>
+    <string name="trip_notification_message">Toque para abrir o painel.</string>
+    <string-array name="bearing_sectors">
+        <item>N</item><item>NE</item><item>L</item><item>SE</item><item>S</item><item>SO</item><item>O</item><item>NO</item>
+    </string-array>
+</resources>

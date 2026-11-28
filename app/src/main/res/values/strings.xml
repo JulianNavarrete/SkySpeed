@@ -1,6 +1,44 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">SkySpeed</string>
+    <string name="app_name" translatable="false">SkySpeed</string>
+    <string name="language_selector">Language: %1$s</string>
+    <string name="ground_speed">GROUND SPEED</string>
+    <string name="elapsed_time">Elapsed time</string>
+    <string name="maximum_speed">Top speed</string>
+    <string name="distance_traveled">Distance traveled</string>
+    <string name="gnss_altitude">GNSS altitude</string>
+    <string name="ambient_pressure">Ambient pressure</string>
+    <string name="gnss_course">GNSS course</string>
+    <string name="ambient_temperature">Ambient temperature</string>
+    <string name="relative_humidity">Relative humidity</string>
+    <string name="mean_sea_level">Mean sea level</string>
+    <string name="wgs84_ellipsoid">WGS84 ellipsoid</string>
+    <string name="barometer_unavailable">Barometer unavailable</string>
+    <string name="waiting_for_sensor">Waiting for reading</string>
+    <string name="sensor_unavailable">Unavailable</string>
+    <string name="allow_precise_location">Allow precise location</string>
+    <string name="gnss_unavailable">GNSS unavailable</string>
+    <string name="enable_location">Turn on location</string>
+    <string name="gnss_searching">Searching for GNSS signal</string>
+    <string name="gnss_weak">Weak signal · ± %1$d m</string>
+    <string name="gnss_connected">GNSS connected · ± %1$d m</string>
+    <string name="change_speed_unit">Change speed unit</string>
+    <string name="change_unit_for">Change unit for %1$s</string>
+    <string name="start_trip">Start trip</string>
+    <string name="starting_trip">Starting…</string>
+    <string name="pause_trip">Pause</string>
+    <string name="resume_trip">Resume</string>
+    <string name="reset_trip">Reset</string>
+    <string name="reset_trip_question">Reset this trip?</string>
+    <string name="reset_trip_detail">This will clear the elapsed time, distance, and top speed for this trip.</string>
+    <string name="cancel">Cancel</string>
+    <string name="start_trip_error">Couldn’t start the trip. Check your location settings and try again.</string>
+    <string name="trip_notification_channel">Trips</string>
+    <string name="trip_notification_title">SkySpeed · Trip in progress</string>
+    <string name="trip_notification_message">Tap to open the dashboard.</string>
+    <string-array name="bearing_sectors">
+        <item>N</item><item>NE</item><item>E</item><item>SE</item><item>S</item><item>SW</item><item>W</item><item>NW</item>
+    </string-array>
     <style name="Theme.SkySpeed" parent="android:style/Theme.Material.NoActionBar">
         <item name="android:windowBackground">#080F1A</item>
         <item name="android:colorAccent">#56D9F5</item>

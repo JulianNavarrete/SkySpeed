@@ -28,7 +28,11 @@ class SkySpeedApplication : Application() {
 internal class SensorTracking(private val context: Context) : LocationListener, SensorEventListener {
     private val locations = checkNotNull(context.getSystemService(LocationManager::class.java))
     private val sensors = checkNotNull(context.getSystemService(SensorManager::class.java))
-    private val barometer = sensors.getDefaultSensor(Sensor.TYPE_PRESSURE)
+    private val environmentalSensors = listOf(Sensor.TYPE_PRESSURE, Sensor.TYPE_AMBIENT_TEMPERATURE, Sensor.TYPE_RELATIVE_HUMIDITY)
+        .mapNotNull { sensors.getDefaultSensor(it) }
+        .associateBy { it.type }
+    private val subscribedSensors = mutableSetOf<Int>()
+    private val sensorValues = mutableMapOf<Int, Double>()
     private val hasGnss = LocationManager.GPS_PROVIDER in locations.allProviders
     private val handler = Handler(Looper.getMainLooper())
     private val preferences = context.getSharedPreferences("skyspeed", Context.MODE_PRIVATE)
@@ -36,19 +40,20 @@ internal class SensorTracking(private val context: Context) : LocationListener, 
     private var foreground = false
     private var serviceActive = false
     private var locationSubscribed = false
-    private var barometerSubscribed = false
     private var fix: Fix? = null
-    private var pressureHpa: Double? = null
-    private var error: String? = null
+    private var startError = false
     private var lastSaveAt = 0L
 
-    private val _telemetry = MutableStateFlow(Telemetry(hasBarometer = barometer != null))
+    private val _telemetry = MutableStateFlow(Telemetry(environment = environmentalReadings()))
     val telemetry: StateFlow<Telemetry> = _telemetry
 
     private val _units = MutableStateFlow(Metric.entries.associateWith { metric ->
         preferences.getInt("unit_${metric.name}", 0).coerceIn(metric.units.indices)
     })
     val units: StateFlow<Map<Metric, Int>> = _units
+
+    private val _language = MutableStateFlow(AppLanguage.fromTag(preferences.getString("language", null)))
+    val language: StateFlow<AppLanguage> = _language
 
     private val tick = object : Runnable {
         override fun run() {
@@ -67,18 +72,28 @@ internal class SensorTracking(private val context: Context) : LocationListener, 
     fun refreshInputs() {
         val interested = foreground || serviceActive
         updateLocationSubscription(interested && hasGnss && hasPreciseLocation())
-
-        if (interested && !barometerSubscribed && barometer != null) {
-            barometerSubscribed = sensors.registerListener(this, barometer, SensorManager.SENSOR_DELAY_NORMAL, handler)
-        } else if (!interested && barometerSubscribed) {
-            sensors.unregisterListener(this)
-            barometerSubscribed = false
-            pressureHpa = null
-        }
+        updateEnvironmentalSubscriptions(interested)
 
         handler.removeCallbacks(tick)
         if (interested) handler.postDelayed(tick, 500)
         publish()
+    }
+
+    private fun updateEnvironmentalSubscriptions(interested: Boolean) {
+        if (!interested) {
+            if (subscribedSensors.isNotEmpty()) {
+                sensors.unregisterListener(this)
+                subscribedSensors.clear()
+                sensorValues.clear()
+            }
+            return
+        }
+
+        for ((type, sensor) in environmentalSensors) {
+            if (type !in subscribedSensors && sensors.registerListener(this, sensor, SensorManager.SENSOR_DELAY_NORMAL, handler)) {
+                subscribedSensors.add(type)
+            }
+        }
     }
 
     fun hasPreciseLocation(): Boolean =
@@ -90,8 +105,14 @@ internal class SensorTracking(private val context: Context) : LocationListener, 
         preferences.edit { putInt("unit_${metric.name}", index) }
     }
 
+    fun setLanguage(language: AppLanguage) {
+        if (_language.value == language) return
+        preferences.edit { putString("language", language.tag) }
+        _language.value = language
+    }
+
     fun prepareStart() {
-        error = null
+        startError = false
         recorder.prepareStart()
         publish()
     }
@@ -123,7 +144,7 @@ internal class SensorTracking(private val context: Context) : LocationListener, 
     fun startFailed() {
         if (recorder.phase != TripPhase.STARTING) return
         recorder.pause(SystemClock.elapsedRealtime())
-        error = "No se pudo iniciar el recorrido. Revisá la ubicación y volvé a intentar."
+        startError = true
         publish()
     }
 
@@ -134,7 +155,7 @@ internal class SensorTracking(private val context: Context) : LocationListener, 
             remove("trip_distance")
             remove("trip_max_speed")
         }
-        error = null
+        startError = false
         publish()
     }
 
@@ -204,13 +225,28 @@ internal class SensorTracking(private val context: Context) : LocationListener, 
     override fun onStatusChanged(provider: String?, status: Int, extras: Bundle?) = Unit
 
     override fun onSensorChanged(event: SensorEvent) {
-        val pressure = event.values[0].toDouble()
-        if (!pressure.isFinite() || pressure <= 0) return
-        pressureHpa = pressure
-        publish()
+        val type = event.sensor.type
+        if (type !in subscribedSensors) return
+        val value = event.values.firstOrNull()?.toDouble() ?: return
+        if (!value.isFinite()) return
+        val valid = when (type) {
+            Sensor.TYPE_PRESSURE -> value > 0.0
+            Sensor.TYPE_AMBIENT_TEMPERATURE -> value >= -273.15
+            Sensor.TYPE_RELATIVE_HUMIDITY -> value in 0.0..100.0
+            else -> false
+        }
+        if (valid && sensorValues.put(type, value) != value) publish()
     }
 
     override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
+
+    private fun environmentalReadings() = EnvironmentalReadings(
+        pressureHpa = sensorReading(Sensor.TYPE_PRESSURE),
+        temperatureCelsius = sensorReading(Sensor.TYPE_AMBIENT_TEMPERATURE),
+        relativeHumidityPercent = sensorReading(Sensor.TYPE_RELATIVE_HUMIDITY),
+    )
+
+    private fun sensorReading(type: Int) = SensorReading(type in environmentalSensors, sensorValues[type])
 
     private fun clearFix() {
         fix = null
@@ -228,7 +264,14 @@ internal class SensorTracking(private val context: Context) : LocationListener, 
             reading.accuracyMeters > MAX_ACCURACY_METERS -> GnssStatus.WEAK
             else -> GnssStatus.FIXED
         }
-        _telemetry.value = Telemetry(status, reading, barometer != null, pressureHpa, recorder.phase, recorder.snapshot(nowMs), error)
+        _telemetry.value = Telemetry(
+            gnss = status,
+            fix = reading,
+            environment = environmentalReadings(),
+            phase = recorder.phase,
+            trip = recorder.snapshot(nowMs),
+            startError = startError,
+        )
     }
 
     private fun restoreTrip(): TripSummary? {

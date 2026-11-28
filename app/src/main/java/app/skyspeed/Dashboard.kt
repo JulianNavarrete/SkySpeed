@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -27,6 +28,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
@@ -49,7 +52,13 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.res.stringArrayResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
@@ -71,11 +80,15 @@ private val SignalGreen = Color(0xFF62E3AA)
 private val SignalAmber = Color(0xFFFFCA80)
 private val TileShape = RoundedCornerShape(18.dp)
 private val MaxDashboardWidth = 560.dp
+private val Celsius = DisplayUnit("°C", 1.0, 1)
+private val Percent = DisplayUnit("%", 1.0, 1)
 
 @Composable
 internal fun SkySpeedDashboard(
     telemetry: Telemetry,
     units: Map<Metric, Int>,
+    language: AppLanguage,
+    onLanguageChange: (AppLanguage) -> Unit,
     onCycleUnit: (Metric) -> Unit,
     onFixGnss: () -> Unit,
     onStart: () -> Unit,
@@ -85,6 +98,7 @@ internal fun SkySpeedDashboard(
     var confirmReset by rememberSaveable { mutableStateOf(false) }
     val fix = telemetry.fix.takeIf { telemetry.gnss == GnssStatus.FIXED }
     val speedUnit = Metric.SPEED.unitAt(units.getValue(Metric.SPEED))
+    val environment = telemetry.environment
     MaterialTheme(
         colorScheme = darkColorScheme(
             primary = Cyan,
@@ -109,19 +123,20 @@ internal fun SkySpeedDashboard(
                         .verticalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    Header(telemetry, onFixGnss)
+                    Header(telemetry, language, onLanguageChange, onFixGnss)
                     SpeedCard(fix?.speedMps, speedUnit) { onCycleUnit(Metric.SPEED) }
 
                     Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Tile("Tiempo transcurrido", Modifier.weight(1f).fillMaxHeight()) {
+                        Tile(stringResource(R.string.elapsed_time), Modifier.weight(1f).fillMaxHeight()) {
                             Reading(elapsedLabel(telemetry.trip.elapsedMs))
                         }
-                        Tile("Velocidad máxima", Modifier.weight(1f).fillMaxHeight()) {
-                            Reading(speedUnit.speedValue(telemetry.trip.maxSpeedMps), speedUnit.symbol)
+                        Tile(stringResource(R.string.maximum_speed), Modifier.weight(1f).fillMaxHeight()) {
+                            Reading(speedUnit.speedValue(telemetry.trip.maxSpeedMps, language.locale), speedUnit.symbol)
                         }
                     }
                     Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         MetricTile(
+                            label = stringResource(R.string.distance_traveled),
                             metric = Metric.DISTANCE,
                             raw = telemetry.trip.distanceMeters,
                             unit = Metric.DISTANCE.unitAt(units.getValue(Metric.DISTANCE)),
@@ -129,32 +144,48 @@ internal fun SkySpeedDashboard(
                             onCycle = { onCycleUnit(Metric.DISTANCE) },
                         )
                         MetricTile(
+                            label = stringResource(R.string.gnss_altitude),
                             metric = Metric.ALTITUDE,
                             raw = fix?.altitudeMeters,
                             unit = Metric.ALTITUDE.unitAt(units.getValue(Metric.ALTITUDE)),
                             modifier = Modifier.weight(1f).fillMaxHeight(),
                             note = fix?.takeIf { it.altitudeMeters != null }?.let {
-                                if (it.altitudeAboveSeaLevel) "Nivel del mar" else "Elipsoide WGS84"
+                                stringResource(if (it.altitudeAboveSeaLevel) R.string.mean_sea_level else R.string.wgs84_ellipsoid)
                             },
                             onCycle = { onCycleUnit(Metric.ALTITUDE) },
                         )
                     }
                     Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         MetricTile(
+                            label = stringResource(R.string.ambient_pressure),
                             metric = Metric.PRESSURE,
-                            raw = telemetry.pressureHpa,
+                            raw = environment.pressureHpa.value,
                             unit = Metric.PRESSURE.unitAt(units.getValue(Metric.PRESSURE)),
                             modifier = Modifier.weight(1f).fillMaxHeight(),
-                            note = if (telemetry.hasBarometer) null else "Barómetro no disponible",
+                            note = if (environment.pressureHpa.available) null else stringResource(R.string.barometer_unavailable),
                             onCycle = { onCycleUnit(Metric.PRESSURE) },
                         )
-                        Tile("Rumbo GNSS", Modifier.weight(1f).fillMaxHeight()) {
+                        Tile(stringResource(R.string.gnss_course), Modifier.weight(1f).fillMaxHeight()) {
                             val bearing = fix?.bearing
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 bearing?.let { Compass(it, Modifier.size(30.dp)) }
-                                Reading(bearing?.let(::bearingLabel) ?: "—")
+                                Reading(bearing?.let { bearingLabel(it, stringArrayResource(R.array.bearing_sectors)) } ?: "—")
                             }
                         }
+                    }
+                    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        EnvironmentTile(
+                            label = stringResource(R.string.ambient_temperature),
+                            reading = environment.temperatureCelsius,
+                            unit = Celsius,
+                            modifier = Modifier.weight(1f).fillMaxHeight(),
+                        )
+                        EnvironmentTile(
+                            label = stringResource(R.string.relative_humidity),
+                            reading = environment.relativeHumidityPercent,
+                            unit = Percent,
+                            modifier = Modifier.weight(1f).fillMaxHeight(),
+                        )
                     }
                 }
             }
@@ -163,22 +194,22 @@ internal fun SkySpeedDashboard(
         if (confirmReset) {
             AlertDialog(
                 onDismissRequest = { confirmReset = false },
-                title = { Text("¿Reiniciar el recorrido?") },
-                text = { Text("Se borrarán el tiempo, la distancia y la velocidad máxima del recorrido actual.") },
+                title = { Text(stringResource(R.string.reset_trip_question)) },
+                text = { Text(stringResource(R.string.reset_trip_detail)) },
                 confirmButton = {
                     TextButton(onClick = {
                         confirmReset = false
                         onReset()
-                    }) { Text("Reiniciar") }
+                    }) { Text(stringResource(R.string.reset_trip)) }
                 },
-                dismissButton = { TextButton(onClick = { confirmReset = false }) { Text("Cancelar") } },
+                dismissButton = { TextButton(onClick = { confirmReset = false }) { Text(stringResource(R.string.cancel)) } },
             )
         }
     }
 }
 
 @Composable
-private fun Header(telemetry: Telemetry, onFixGnss: () -> Unit) {
+private fun Header(telemetry: Telemetry, language: AppLanguage, onLanguageChange: (AppLanguage) -> Unit, onFixGnss: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().padding(bottom = 3.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -188,14 +219,15 @@ private fun Header(telemetry: Telemetry, onFixGnss: () -> Unit) {
             Compass(0f, Modifier.size(24.dp), showRing = false)
         }
         Column(Modifier.weight(1f)) {
-            Text("SkySpeed", color = TextPrimary, fontSize = 27.sp, lineHeight = 31.sp, fontWeight = FontWeight.Bold)
+            Text(stringResource(R.string.app_name), color = TextPrimary, fontSize = 27.sp, lineHeight = 31.sp, fontWeight = FontWeight.Bold)
+            val accuracy = telemetry.fix?.accuracyMeters?.roundToInt() ?: 0
             val (signal, tint) = when (telemetry.gnss) {
-                GnssStatus.PERMISSION_REQUIRED -> "Permitir ubicación precisa" to SignalAmber
-                GnssStatus.UNAVAILABLE -> "GNSS no disponible" to SignalAmber
-                GnssStatus.DISABLED -> "Activar ubicación" to SignalAmber
-                GnssStatus.SEARCHING -> "Buscando señal GNSS" to TextSecondary
-                GnssStatus.WEAK -> "Señal débil · ± ${telemetry.fix?.accuracyMeters?.roundToInt()} m" to SignalAmber
-                GnssStatus.FIXED -> "GNSS conectado · ± ${telemetry.fix?.accuracyMeters?.roundToInt()} m" to SignalGreen
+                GnssStatus.PERMISSION_REQUIRED -> stringResource(R.string.allow_precise_location) to SignalAmber
+                GnssStatus.UNAVAILABLE -> stringResource(R.string.gnss_unavailable) to SignalAmber
+                GnssStatus.DISABLED -> stringResource(R.string.enable_location) to SignalAmber
+                GnssStatus.SEARCHING -> stringResource(R.string.gnss_searching) to TextSecondary
+                GnssStatus.WEAK -> stringResource(R.string.gnss_weak, accuracy) to SignalAmber
+                GnssStatus.FIXED -> stringResource(R.string.gnss_connected, accuracy) to SignalGreen
             }
             val action = telemetry.gnss in setOf(GnssStatus.PERMISSION_REQUIRED, GnssStatus.DISABLED)
             Row(
@@ -208,11 +240,43 @@ private fun Header(telemetry: Telemetry, onFixGnss: () -> Unit) {
                 Text(signal, color = if (action) tint else TextSecondary, fontSize = 12.sp, lineHeight = 16.sp)
             }
         }
+        LanguageMenu(language, onLanguageChange)
+    }
+}
+
+@Composable
+private fun LanguageMenu(language: AppLanguage, onLanguageChange: (AppLanguage) -> Unit) {
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    val description = stringResource(R.string.language_selector, language.displayName)
+    Box {
+        OutlinedButton(
+            onClick = { expanded = true },
+            modifier = Modifier.semantics { contentDescription = description },
+            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+            shape = RoundedCornerShape(12.dp),
+        ) {
+            Text("${language.shortName} ▾", color = TextSecondary, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+        }
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            AppLanguage.entries.forEach { option ->
+                DropdownMenuItem(
+                    text = { Text(option.displayName) },
+                    onClick = {
+                        expanded = false
+                        onLanguageChange(option)
+                    },
+                    modifier = Modifier.semantics { selected = option == language },
+                    trailingIcon = { if (option == language) Text("✓", color = Cyan) },
+                )
+            }
+        }
     }
 }
 
 @Composable
 private fun SpeedCard(raw: Double?, unit: DisplayUnit, onCycle: () -> Unit) {
+    val locale = LocalResources.current.configuration.locales[0]
+    val changeUnitLabel = stringResource(R.string.change_speed_unit)
     val scaleMax = when (unit.symbol) {
         "kt" -> 500
         "mph" -> 600
@@ -223,14 +287,14 @@ private fun SpeedCard(raw: Double?, unit: DisplayUnit, onCycle: () -> Unit) {
         Modifier.fillMaxWidth().clip(shape)
             .background(Brush.verticalGradient(listOf(Color(0xFF102942), Color(0xFF0E1B2D))))
             .border(1.dp, Color(0xFF244761), shape)
-            .clickable(role = Role.Button, onClickLabel = "Cambiar unidad de velocidad", onClick = onCycle)
+            .clickable(role = Role.Button, onClickLabel = changeUnitLabel, onClick = onCycle)
             .padding(start = 18.dp, top = 16.dp, end = 18.dp, bottom = 17.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Spacer(Modifier.size(18.dp))
             Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                Text("VELOCIDAD TERRESTRE", color = TextSecondary, fontSize = 11.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.4.sp)
+                Text(stringResource(R.string.ground_speed), color = TextSecondary, fontSize = 11.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.4.sp)
             }
             SwapIcon(Modifier.size(18.dp))
         }
@@ -241,7 +305,7 @@ private fun SpeedCard(raw: Double?, unit: DisplayUnit, onCycle: () -> Unit) {
                 Text(scaleMax.toString(), color = TextSecondary, fontSize = 10.sp, lineHeight = 13.sp)
             }
             Column(Modifier.padding(top = 32.dp, bottom = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(unit.speedValue(raw), color = TextPrimary, fontSize = 68.sp, lineHeight = 72.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-3).sp)
+                Text(unit.speedValue(raw, locale), color = TextPrimary, fontSize = 68.sp, lineHeight = 72.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-3).sp)
                 Text(unit.symbol, color = Cyan, fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.Medium)
             }
         }
@@ -251,7 +315,7 @@ private fun SpeedCard(raw: Double?, unit: DisplayUnit, onCycle: () -> Unit) {
             horizontalArrangement = Arrangement.SpaceEvenly,
         ) {
             Metric.SPEED.units.filter { it != unit }.forEach { alternate ->
-                Text("${alternate.speedValue(raw)} ${alternate.symbol}", color = TextSecondary, fontSize = 14.sp, lineHeight = 18.sp)
+                Text("${alternate.speedValue(raw, locale)} ${alternate.symbol}", color = TextSecondary, fontSize = 14.sp, lineHeight = 18.sp)
             }
         }
     }
@@ -281,12 +345,13 @@ private fun SpeedGauge(progress: Float?, modifier: Modifier) {
 }
 
 @Composable
-private fun MetricTile(metric: Metric, raw: Double?, unit: DisplayUnit, modifier: Modifier, note: String? = null, onCycle: () -> Unit) {
-    Tile(metric.label, modifier, onCycle) {
-        Reading(unit.value(raw), unit.symbol)
+private fun MetricTile(label: String, metric: Metric, raw: Double?, unit: DisplayUnit, modifier: Modifier, note: String? = null, onCycle: () -> Unit) {
+    val locale = LocalResources.current.configuration.locales[0]
+    Tile(label, modifier, onCycle) {
+        Reading(unit.value(raw, locale), unit.symbol)
         val alternatives = metric.units.filter { it != unit }
         Text(
-            alternatives.joinToString("  ·  ") { "${it.value(raw)} ${it.symbol}" },
+            alternatives.joinToString("  ·  ") { "${it.value(raw, locale)} ${it.symbol}" },
             color = TextSecondary,
             fontSize = 11.sp,
             lineHeight = 16.sp,
@@ -296,10 +361,23 @@ private fun MetricTile(metric: Metric, raw: Double?, unit: DisplayUnit, modifier
 }
 
 @Composable
+private fun EnvironmentTile(label: String, reading: SensorReading, unit: DisplayUnit, modifier: Modifier) {
+    val locale = LocalResources.current.configuration.locales[0]
+    Tile(label, modifier) {
+        when {
+            reading.value != null -> Reading(unit.value(reading.value, locale), unit.symbol)
+            reading.available -> Text(stringResource(R.string.waiting_for_sensor), color = TextSecondary, fontSize = 14.sp)
+            else -> Text(stringResource(R.string.sensor_unavailable), color = TextSecondary, fontSize = 14.sp)
+        }
+    }
+}
+
+@Composable
 private fun Tile(label: String, modifier: Modifier, onCycle: (() -> Unit)? = null, content: @Composable () -> Unit) {
+    val description = if (onCycle != null) stringResource(R.string.change_unit_for, label) else null
     Column(
         modifier.clip(TileShape).background(Panel).border(1.dp, Border, TileShape)
-            .then(if (onCycle != null) Modifier.clickable(role = Role.Button, onClickLabel = "Cambiar unidad de ${label.lowercase()}", onClick = onCycle) else Modifier)
+            .then(if (onCycle != null) Modifier.clickable(role = Role.Button, onClickLabel = description, onClick = onCycle) else Modifier)
             .padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(5.dp),
     ) {
@@ -332,19 +410,21 @@ private fun Reading(value: String, unit: String? = null) {
 @Composable
 private fun Controls(telemetry: Telemetry, onStart: () -> Unit, onPause: () -> Unit, onReset: () -> Unit) {
     val phase = telemetry.phase
-    val label = when (phase) {
-        TripPhase.IDLE -> "Iniciar recorrido"
-        TripPhase.STARTING -> "Iniciando…"
-        TripPhase.RUNNING -> "Pausar"
-        TripPhase.PAUSED -> "Reanudar"
-    }
+    val label = stringResource(when (phase) {
+        TripPhase.IDLE -> R.string.start_trip
+        TripPhase.STARTING -> R.string.starting_trip
+        TripPhase.RUNNING -> R.string.pause_trip
+        TripPhase.PAUSED -> R.string.resume_trip
+    })
     Box(
         Modifier.fillMaxWidth().background(Background).navigationBarsPadding(),
         contentAlignment = Alignment.TopCenter,
     ) {
         Column(Modifier.widthIn(max = MaxDashboardWidth).fillMaxWidth().padding(horizontal = 18.dp)) {
             Spacer(Modifier.fillMaxWidth().height(1.dp).background(Border))
-            telemetry.error?.let { Text(it, Modifier.padding(top = 8.dp), color = SignalAmber, fontSize = 13.sp) }
+            if (telemetry.startError) {
+                Text(stringResource(R.string.start_trip_error), Modifier.padding(top = 8.dp), color = SignalAmber, fontSize = 13.sp)
+            }
             Row(Modifier.fillMaxWidth().padding(vertical = 11.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 val shape = RoundedCornerShape(14.dp)
                 Button(
@@ -358,7 +438,7 @@ private fun Controls(telemetry: Telemetry, onStart: () -> Unit, onPause: () -> U
                     modifier = Modifier.heightIn(min = 50.dp),
                     enabled = phase == TripPhase.RUNNING || phase == TripPhase.PAUSED,
                     shape = shape,
-                ) { Text("Reiniciar") }
+                ) { Text(stringResource(R.string.reset_trip)) }
             }
         }
     }
@@ -406,19 +486,24 @@ private fun SwapIcon(modifier: Modifier) {
     }
 }
 
-@Preview(widthDp = 390, heightDp = 820, showBackground = true)
+@Preview(widthDp = 390, heightDp = 820, showBackground = true, locale = "en")
 @Composable
 private fun DashboardPreview() {
     SkySpeedDashboard(
         telemetry = Telemetry(
             gnss = GnssStatus.FIXED,
             fix = Fix(0, -33.0, -68.0, 4.0, 230.0, 10_668.0, true, 45f),
-            hasBarometer = true,
-            pressureHpa = 789.8,
+            environment = EnvironmentalReadings(
+                pressureHpa = SensorReading(available = true, value = 789.8),
+                temperatureCelsius = SensorReading(available = true, value = 22.6),
+                relativeHumidityPercent = SensorReading(available = true, value = 45.2),
+            ),
             phase = TripPhase.RUNNING,
             trip = TripSummary(758_000L, 153_100.0, 242.0),
         ),
         units = Metric.entries.associateWith { 0 },
+        language = AppLanguage.ENGLISH,
+        onLanguageChange = {},
         onCycleUnit = {}, onFixGnss = {}, onStart = {}, onPause = {}, onReset = {},
     )
 }

@@ -12,9 +12,13 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalResources
 import androidx.core.content.edit
 
 class MainActivity : ComponentActivity() {
@@ -36,6 +40,9 @@ class MainActivity : ComponentActivity() {
         setContent {
             val telemetry by tracking.telemetry.collectAsState()
             val units by tracking.units.collectAsState()
+            val language by tracking.language.collectAsState()
+            val configuration = LocalConfiguration.current
+            val translations = remember(language, configuration) { language.resources(this, configuration) }
             val recording = telemetry.phase == TripPhase.RUNNING
 
             DisposableEffect(recording) {
@@ -43,21 +50,25 @@ class MainActivity : ComponentActivity() {
                 onDispose { window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
             }
 
-            SkySpeedDashboard(
-                telemetry = telemetry,
-                units = units,
-                onCycleUnit = tracking::cycleUnit,
-                onFixGnss = { resolveGnss(startTrip = false) },
-                onStart = ::startOrResumeTrip,
-                onPause = {
-                    tracking.pause()
-                    stopService(Intent(this, RecordingService::class.java))
-                },
-                onReset = {
-                    tracking.reset()
-                    stopService(Intent(this, RecordingService::class.java))
-                },
-            )
+            CompositionLocalProvider(LocalResources provides translations) {
+                SkySpeedDashboard(
+                    telemetry = telemetry,
+                    units = units,
+                    language = language,
+                    onLanguageChange = tracking::setLanguage,
+                    onCycleUnit = tracking::cycleUnit,
+                    onFixGnss = { resolveGnss(startTrip = false) },
+                    onStart = ::startOrResumeTrip,
+                    onPause = {
+                        tracking.pause()
+                        stopService(Intent(this, RecordingService::class.java))
+                    },
+                    onReset = {
+                        tracking.reset()
+                        stopService(Intent(this, RecordingService::class.java))
+                    },
+                )
+            }
         }
     }
 
