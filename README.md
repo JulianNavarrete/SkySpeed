@@ -1,7 +1,7 @@
 # SkySpeed
 
-SkySpeed es una app para Android que usa el GPS del dispositivo para mostrar la velocidad terrestre, la altitud y el rumbo. Durante un recorrido registra el tiempo, la distancia y la velocidad máxima. También muestra la presión, la temperatura ambiente y la humedad relativa cuando el dispositivo tiene los sensores correspondientes.
+SkySpeed is an Android app that uses your device’s GPS to display ground speed, altitude, and course. It tracks elapsed time, distance traveled, and top speed during a trip. It also displays ambient pressure, temperature, and relative humidity on devices with the right sensors.
 
-**Prototipo en una etapa muy temprana.** Por ahora, las pruebas en un dispositivo físico se hicieron únicamente en un Samsung Galaxy S25 Ultra.
+**Very early prototype.** So far, the only physical device tested is a Samsung Galaxy S25 Ultra.
 
-**SkySpeed es gratuita y siempre lo será.**
+**SkySpeed is free and always will be.**
