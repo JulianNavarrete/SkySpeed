@@ -18,6 +18,7 @@
     <string name="barometer_unavailable">Barômetro indisponível</string>
     <string name="waiting_for_sensor">Aguardando leitura</string>
     <string name="sensor_unavailable">Indisponível</string>
+    <string name="temperature_and_humidity_unavailable">Temperatura e umidade indisponíveis</string>
     <string name="allow_precise_location">Permitir localização precisa</string>
     <string name="gnss_unavailable">GNSS indisponível</string>
     <string name="enable_location">Ativar localização</string>

@@ -110,6 +110,7 @@ internal fun SkySpeedDashboard(
     val altitudeUnit = Metric.ALTITUDE.unitAt(units.getValue(Metric.ALTITUDE))
     val verticalSpeedUnit = Metric.VERTICAL_SPEED.unitAt(units.getValue(Metric.VERTICAL_SPEED))
     val environment = telemetry.environment
+    val hasTemperatureOrHumidity = environment.temperatureCelsius.available || environment.relativeHumidityPercent.available
     MaterialTheme(
         colorScheme = darkColorScheme(
             primary = Cyan,
@@ -210,21 +211,35 @@ internal fun SkySpeedDashboard(
                             notes = if (environment.pressureHpa.available) emptyList() else listOf(stringResource(R.string.barometer_unavailable)),
                             onCycle = { onCycleUnit(Metric.PRESSURE) },
                         )
-                        EnvironmentTile(
-                            label = stringResource(R.string.ambient_temperature),
-                            reading = environment.temperatureCelsius,
-                            unit = Celsius,
-                            modifier = Modifier.weight(1f).fillMaxHeight(),
-                        )
+                        if (hasTemperatureOrHumidity) {
+                            EnvironmentTile(
+                                label = stringResource(R.string.ambient_temperature),
+                                reading = environment.temperatureCelsius,
+                                unit = Celsius,
+                                modifier = Modifier.weight(1f).fillMaxHeight(),
+                            )
+                        } else {
+                            Spacer(Modifier.weight(1f))
+                        }
                     }
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        EnvironmentTile(
-                            label = stringResource(R.string.relative_humidity),
-                            reading = environment.relativeHumidityPercent,
-                            unit = Percent,
-                            modifier = Modifier.weight(1f),
+                    if (hasTemperatureOrHumidity) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            EnvironmentTile(
+                                label = stringResource(R.string.relative_humidity),
+                                reading = environment.relativeHumidityPercent,
+                                unit = Percent,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Spacer(Modifier.weight(1f))
+                        }
+                    } else {
+                        Text(
+                            text = stringResource(R.string.temperature_and_humidity_unavailable),
+                            modifier = Modifier.padding(horizontal = 12.dp),
+                            color = TextSecondary,
+                            fontSize = 12.sp,
+                            lineHeight = 16.sp,
                         )
-                        Spacer(Modifier.weight(1f))
                     }
                 }
             }
