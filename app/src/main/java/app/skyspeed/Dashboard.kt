@@ -7,6 +7,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -67,6 +68,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import java.util.Locale
 import kotlin.math.min
 import kotlin.math.roundToInt
 
@@ -87,17 +89,26 @@ private val Percent = DisplayUnit("%", 1.0, 1)
 internal fun SkySpeedDashboard(
     telemetry: Telemetry,
     units: Map<Metric, Int>,
+    history: List<CompletedTrip>,
     language: AppLanguage,
     onLanguageChange: (AppLanguage) -> Unit,
     onCycleUnit: (Metric) -> Unit,
+    onAviationUnits: () -> Unit,
     onFixGnss: () -> Unit,
     onStart: () -> Unit,
     onPause: () -> Unit,
+    onFinish: () -> CompletedTrip?,
     onReset: () -> Unit,
 ) {
     var confirmReset by rememberSaveable { mutableStateOf(false) }
+    var showHistory by rememberSaveable { mutableStateOf(false) }
+    var selectedTripId by rememberSaveable { mutableStateOf<String?>(null) }
+    val selectedTrip = history.firstOrNull { it.id == selectedTripId }
+    val canEndTrip = telemetry.phase == TripPhase.RUNNING || telemetry.phase == TripPhase.PAUSED
     val fix = telemetry.fix.takeIf { telemetry.gnss == GnssStatus.FIXED }
     val speedUnit = Metric.SPEED.unitAt(units.getValue(Metric.SPEED))
+    val altitudeUnit = Metric.ALTITUDE.unitAt(units.getValue(Metric.ALTITUDE))
+    val verticalSpeedUnit = Metric.VERTICAL_SPEED.unitAt(units.getValue(Metric.VERTICAL_SPEED))
     val environment = telemetry.environment
     MaterialTheme(
         colorScheme = darkColorScheme(
@@ -114,7 +125,7 @@ internal fun SkySpeedDashboard(
             containerColor = Background,
             contentWindowInsets = WindowInsets.safeDrawing,
             bottomBar = {
-                Controls(telemetry, onStart, onPause) { confirmReset = true }
+                Controls(telemetry, onStart, onPause) { selectedTripId = onFinish()?.id }
             },
         ) { scaffoldPadding ->
             Box(Modifier.fillMaxSize().padding(scaffoldPadding), contentAlignment = Alignment.TopCenter) {
@@ -124,6 +135,13 @@ internal fun SkySpeedDashboard(
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     Header(telemetry, language, onLanguageChange, onFixGnss)
+                    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                        TextButton(onClick = onAviationUnits) { Text(stringResource(R.string.aviation_units)) }
+                        if (canEndTrip) {
+                            TextButton(onClick = { confirmReset = true }) { Text(stringResource(R.string.reset_trip)) }
+                        }
+                        TextButton(onClick = { showHistory = true }) { Text(stringResource(R.string.trip_history)) }
+                    }
                     SpeedCard(fix?.speedMps, speedUnit) { onCycleUnit(Metric.SPEED) }
 
                     Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -136,34 +154,43 @@ internal fun SkySpeedDashboard(
                     }
                     Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         MetricTile(
+                            label = stringResource(R.string.gnss_altitude),
+                            metric = Metric.ALTITUDE,
+                            raw = fix?.altitudeMeters,
+                            unit = altitudeUnit,
+                            modifier = Modifier.weight(1f).fillMaxHeight(),
+                            notes = listOfNotNull(
+                                fix?.takeIf { it.altitudeMeters != null }?.let {
+                                    stringResource(if (it.altitudeAboveSeaLevel) R.string.mean_sea_level else R.string.wgs84_ellipsoid)
+                                },
+                                fix?.altitudeAccuracyMeters?.let {
+                                    stringResource(
+                                        R.string.vertical_accuracy,
+                                        altitudeUnit.value(it, language.locale, fractionDigits = 1),
+                                        altitudeUnit.symbol,
+                                    )
+                                },
+                            ),
+                            onCycle = { onCycleUnit(Metric.ALTITUDE) },
+                        )
+                        MetricTile(
+                            label = stringResource(R.string.vertical_speed),
+                            metric = Metric.VERTICAL_SPEED,
+                            raw = telemetry.verticalSpeedMps.takeIf { fix != null },
+                            unit = verticalSpeedUnit,
+                            modifier = Modifier.weight(1f).fillMaxHeight(),
+                            formatValue = DisplayUnit::verticalSpeedValue,
+                            onCycle = { onCycleUnit(Metric.VERTICAL_SPEED) },
+                        )
+                    }
+                    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        MetricTile(
                             label = stringResource(R.string.distance_traveled),
                             metric = Metric.DISTANCE,
                             raw = telemetry.trip.distanceMeters,
                             unit = Metric.DISTANCE.unitAt(units.getValue(Metric.DISTANCE)),
                             modifier = Modifier.weight(1f).fillMaxHeight(),
                             onCycle = { onCycleUnit(Metric.DISTANCE) },
-                        )
-                        MetricTile(
-                            label = stringResource(R.string.gnss_altitude),
-                            metric = Metric.ALTITUDE,
-                            raw = fix?.altitudeMeters,
-                            unit = Metric.ALTITUDE.unitAt(units.getValue(Metric.ALTITUDE)),
-                            modifier = Modifier.weight(1f).fillMaxHeight(),
-                            note = fix?.takeIf { it.altitudeMeters != null }?.let {
-                                stringResource(if (it.altitudeAboveSeaLevel) R.string.mean_sea_level else R.string.wgs84_ellipsoid)
-                            },
-                            onCycle = { onCycleUnit(Metric.ALTITUDE) },
-                        )
-                    }
-                    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        MetricTile(
-                            label = stringResource(R.string.ambient_pressure),
-                            metric = Metric.PRESSURE,
-                            raw = environment.pressureHpa.value,
-                            unit = Metric.PRESSURE.unitAt(units.getValue(Metric.PRESSURE)),
-                            modifier = Modifier.weight(1f).fillMaxHeight(),
-                            note = if (environment.pressureHpa.available) null else stringResource(R.string.barometer_unavailable),
-                            onCycle = { onCycleUnit(Metric.PRESSURE) },
                         )
                         Tile(stringResource(R.string.gnss_course), Modifier.weight(1f).fillMaxHeight()) {
                             val bearing = fix?.bearing
@@ -174,18 +201,30 @@ internal fun SkySpeedDashboard(
                         }
                     }
                     Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        MetricTile(
+                            label = stringResource(R.string.ambient_pressure),
+                            metric = Metric.PRESSURE,
+                            raw = environment.pressureHpa.value,
+                            unit = Metric.PRESSURE.unitAt(units.getValue(Metric.PRESSURE)),
+                            modifier = Modifier.weight(1f).fillMaxHeight(),
+                            notes = if (environment.pressureHpa.available) emptyList() else listOf(stringResource(R.string.barometer_unavailable)),
+                            onCycle = { onCycleUnit(Metric.PRESSURE) },
+                        )
                         EnvironmentTile(
                             label = stringResource(R.string.ambient_temperature),
                             reading = environment.temperatureCelsius,
                             unit = Celsius,
                             modifier = Modifier.weight(1f).fillMaxHeight(),
                         )
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         EnvironmentTile(
                             label = stringResource(R.string.relative_humidity),
                             reading = environment.relativeHumidityPercent,
                             unit = Percent,
-                            modifier = Modifier.weight(1f).fillMaxHeight(),
+                            modifier = Modifier.weight(1f),
                         )
+                        Spacer(Modifier.weight(1f))
                     }
                 }
             }
@@ -204,6 +243,11 @@ internal fun SkySpeedDashboard(
                 },
                 dismissButton = { TextButton(onClick = { confirmReset = false }) { Text(stringResource(R.string.cancel)) } },
             )
+        }
+        if (selectedTrip != null) {
+            TripSummaryDialog(selectedTrip, units, onClose = { selectedTripId = null })
+        } else if (showHistory) {
+            TripHistoryDialog(history, onOpen = { selectedTripId = it.id }, onClose = { showHistory = false })
         }
     }
 }
@@ -345,18 +389,29 @@ private fun SpeedGauge(progress: Float?, modifier: Modifier) {
 }
 
 @Composable
-private fun MetricTile(label: String, metric: Metric, raw: Double?, unit: DisplayUnit, modifier: Modifier, note: String? = null, onCycle: () -> Unit) {
+private fun MetricTile(
+    label: String,
+    metric: Metric,
+    raw: Double?,
+    unit: DisplayUnit,
+    modifier: Modifier,
+    notes: List<String> = emptyList(),
+    formatValue: (DisplayUnit, Double?, Locale) -> String = { displayUnit, value, locale -> displayUnit.value(value, locale) },
+    onCycle: () -> Unit,
+) {
     val locale = LocalResources.current.configuration.locales[0]
     Tile(label, modifier, onCycle) {
-        Reading(unit.value(raw, locale), unit.symbol)
+        Reading(formatValue(unit, raw, locale), unit.symbol)
         val alternatives = metric.units.filter { it != unit }
         Text(
-            alternatives.joinToString("  ·  ") { "${it.value(raw, locale)} ${it.symbol}" },
+            alternatives.joinToString("  ·  ") { "${formatValue(it, raw, locale)} ${it.symbol}" },
             color = TextSecondary,
             fontSize = 11.sp,
             lineHeight = 16.sp,
         )
-        note?.let { Text(it, color = TextSecondary, fontSize = 11.sp, lineHeight = 15.sp) }
+        for (note in notes) {
+            Text(note, color = TextSecondary, fontSize = 11.sp, lineHeight = 15.sp)
+        }
     }
 }
 
@@ -408,7 +463,7 @@ private fun Reading(value: String, unit: String? = null) {
 }
 
 @Composable
-private fun Controls(telemetry: Telemetry, onStart: () -> Unit, onPause: () -> Unit, onReset: () -> Unit) {
+private fun Controls(telemetry: Telemetry, onStart: () -> Unit, onPause: () -> Unit, onFinish: () -> Unit) {
     val phase = telemetry.phase
     val label = stringResource(when (phase) {
         TripPhase.IDLE -> R.string.start_trip
@@ -433,12 +488,13 @@ private fun Controls(telemetry: Telemetry, onStart: () -> Unit, onPause: () -> U
                     enabled = phase != TripPhase.STARTING && (phase == TripPhase.RUNNING || telemetry.gnss != GnssStatus.UNAVAILABLE),
                     shape = shape,
                 ) { Text(label, fontWeight = FontWeight.Bold) }
-                OutlinedButton(
-                    onClick = onReset,
-                    modifier = Modifier.heightIn(min = 50.dp),
-                    enabled = phase == TripPhase.RUNNING || phase == TripPhase.PAUSED,
-                    shape = shape,
-                ) { Text(stringResource(R.string.reset_trip)) }
+                if (phase == TripPhase.RUNNING || phase == TripPhase.PAUSED) {
+                    OutlinedButton(
+                        onClick = onFinish,
+                        modifier = Modifier.weight(1f).heightIn(min = 50.dp),
+                        shape = shape,
+                    ) { Text(stringResource(R.string.finish_trip)) }
+                }
             }
         }
     }
@@ -492,18 +548,21 @@ private fun DashboardPreview() {
     SkySpeedDashboard(
         telemetry = Telemetry(
             gnss = GnssStatus.FIXED,
-            fix = Fix(0, -33.0, -68.0, 4.0, 230.0, 10_668.0, true, 45f),
+            fix = Fix(0, -33.0, -68.0, 4.0, 230.0, 10_668.0, true, 45f, altitudeAccuracyMeters = 7.0),
             environment = EnvironmentalReadings(
                 pressureHpa = SensorReading(available = true, value = 789.8),
                 temperatureCelsius = SensorReading(available = true, value = 22.6),
                 relativeHumidityPercent = SensorReading(available = true, value = 45.2),
             ),
             phase = TripPhase.RUNNING,
+            verticalSpeedMps = 3.0,
             trip = TripSummary(758_000L, 153_100.0, 242.0),
         ),
-        units = Metric.entries.associateWith { 0 },
+        units = Metric.entries.associateWith { it.aviationUnitIndex },
+        history = emptyList(),
         language = AppLanguage.ENGLISH,
         onLanguageChange = {},
-        onCycleUnit = {}, onFixGnss = {}, onStart = {}, onPause = {}, onReset = {},
+        onAviationUnits = {},
+        onCycleUnit = {}, onFixGnss = {}, onStart = {}, onPause = {}, onFinish = { null }, onReset = {},
     )
 }

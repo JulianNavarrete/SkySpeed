@@ -12,6 +12,9 @@
     <string name="ambient_temperature">Ambient temperature</string>
     <string name="relative_humidity">Relative humidity</string>
     <string name="mean_sea_level">Mean sea level</string>
+    <string name="vertical_accuracy">Vertical accuracy · ± %1$s %2$s</string>
+    <string name="vertical_speed">Vertical speed</string>
+    <string name="aviation_units">Aviation units</string>
     <string name="wgs84_ellipsoid">WGS84 ellipsoid</string>
     <string name="barometer_unavailable">Barometer unavailable</string>
     <string name="waiting_for_sensor">Waiting for reading</string>
@@ -30,7 +33,13 @@
     <string name="resume_trip">Resume</string>
     <string name="reset_trip">Reset</string>
     <string name="reset_trip_question">Reset this trip?</string>
-    <string name="reset_trip_detail">This will clear the elapsed time, distance, and top speed for this trip.</string>
+    <string name="reset_trip_detail">This will discard the current trip and its stats.</string>
+    <string name="finish_trip">Finish trip</string>
+    <string name="trip_history">Trip history</string>
+    <string name="trip_summary">Trip summary</string>
+    <string name="no_completed_trips">No completed trips yet.</string>
+    <string name="max_altitude">Max altitude</string>
+    <string name="close">Close</string>
     <string name="cancel">Cancel</string>
     <string name="start_trip_error">Couldn’t start the trip. Check your location settings and try again.</string>
     <string name="trip_notification_channel">Trips</string>

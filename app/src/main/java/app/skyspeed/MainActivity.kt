@@ -40,6 +40,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             val telemetry by tracking.telemetry.collectAsState()
             val units by tracking.units.collectAsState()
+            val history by tracking.history.collectAsState()
             val language by tracking.language.collectAsState()
             val configuration = LocalConfiguration.current
             val translations = remember(language, configuration) { language.resources(this, configuration) }
@@ -54,14 +55,19 @@ class MainActivity : ComponentActivity() {
                 SkySpeedDashboard(
                     telemetry = telemetry,
                     units = units,
+                    history = history,
                     language = language,
                     onLanguageChange = tracking::setLanguage,
                     onCycleUnit = tracking::cycleUnit,
+                    onAviationUnits = tracking::applyAviationUnits,
                     onFixGnss = { resolveGnss(startTrip = false) },
                     onStart = ::startOrResumeTrip,
                     onPause = {
                         tracking.pause()
                         stopService(Intent(this, RecordingService::class.java))
+                    },
+                    onFinish = {
+                        tracking.finish()?.also { stopService(Intent(this, RecordingService::class.java)) }
                     },
                     onReset = {
                         tracking.reset()

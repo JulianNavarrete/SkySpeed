@@ -11,6 +11,9 @@
     <string name="ambient_temperature">Temperatura ambiente</string>
     <string name="relative_humidity">Umidade relativa</string>
     <string name="mean_sea_level">Nível do mar</string>
+    <string name="vertical_accuracy">Precisão vertical · ± %1$s %2$s</string>
+    <string name="vertical_speed">Velocidade vertical</string>
+    <string name="aviation_units">Unidades de aviação</string>
     <string name="wgs84_ellipsoid">Elipsoide WGS84</string>
     <string name="barometer_unavailable">Barômetro indisponível</string>
     <string name="waiting_for_sensor">Aguardando leitura</string>
@@ -29,7 +32,13 @@
     <string name="resume_trip">Retomar</string>
     <string name="reset_trip">Zerar</string>
     <string name="reset_trip_question">Zerar este trajeto?</string>
-    <string name="reset_trip_detail">O tempo decorrido, a distância e a velocidade máxima deste trajeto serão apagados.</string>
+    <string name="reset_trip_detail">O trajeto atual e seus dados serão descartados.</string>
+    <string name="finish_trip">Concluir trajeto</string>
+    <string name="trip_history">Histórico de trajetos</string>
+    <string name="trip_summary">Resumo do trajeto</string>
+    <string name="no_completed_trips">Ainda não há trajetos concluídos.</string>
+    <string name="max_altitude">Altitude máxima</string>
+    <string name="close">Fechar</string>
     <string name="cancel">Cancelar</string>
     <string name="start_trip_error">Não foi possível iniciar o trajeto. Confira as configurações de localização e tente novamente.</string>
     <string name="trip_notification_channel">Trajetos</string>

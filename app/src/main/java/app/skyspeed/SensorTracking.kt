@@ -20,6 +20,9 @@ import android.os.SystemClock
 import androidx.core.content.edit
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import java.util.UUID
+
+private val Metric.preferenceKey get() = "unit_$name"
 
 class SkySpeedApplication : Application() {
     internal val tracking by lazy { SensorTracking(this) }
@@ -37,23 +40,26 @@ internal class SensorTracking(private val context: Context) : LocationListener, 
     private val handler = Handler(Looper.getMainLooper())
     private val preferences = context.getSharedPreferences("skyspeed", Context.MODE_PRIVATE)
     private val recorder = TripRecorder(restoreTrip())
+    private val verticalSpeedEstimator = VerticalSpeedEstimator(FIX_TIMEOUT_MS)
     private var foreground = false
     private var serviceActive = false
     private var locationSubscribed = false
     private var fix: Fix? = null
+    private var verticalSpeedMps: Double? = null
     private var startError = false
     private var lastSaveAt = 0L
 
     private val _telemetry = MutableStateFlow(Telemetry(environment = environmentalReadings()))
     val telemetry: StateFlow<Telemetry> = _telemetry
 
-    private val _units = MutableStateFlow(Metric.entries.associateWith { metric ->
-        preferences.getInt("unit_${metric.name}", 0).coerceIn(metric.units.indices)
-    })
+    private val _units = MutableStateFlow(restoreUnits())
     val units: StateFlow<Map<Metric, Int>> = _units
 
     private val _language = MutableStateFlow(AppLanguage.fromTag(preferences.getString("language", null)))
     val language: StateFlow<AppLanguage> = _language
+
+    private val _history = MutableStateFlow(readTripHistory(preferences.getString("trip_history", null)))
+    val history: StateFlow<List<CompletedTrip>> = _history
 
     private val tick = object : Runnable {
         override fun run() {
@@ -99,10 +105,31 @@ internal class SensorTracking(private val context: Context) : LocationListener, 
     fun hasPreciseLocation(): Boolean =
         context.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
 
+    private fun restoreUnits(): Map<Metric, Int> {
+        val storedUnits = Metric.entries.associateWith { metric ->
+            preferences.getInt(metric.preferenceKey, metric.aviationUnitIndex).coerceIn(metric.units.indices)
+        }
+        val verticalSpeed = Metric.VERTICAL_SPEED
+        if (preferences.contains(verticalSpeed.preferenceKey)) return storedUnits
+
+        // Older versions used the altitude choice for both cards, with metric first and imperial second.
+        val initialVerticalSpeedUnit = storedUnits.getValue(Metric.ALTITUDE)
+        preferences.edit { putInt(verticalSpeed.preferenceKey, initialVerticalSpeedUnit) }
+        return storedUnits + (verticalSpeed to initialVerticalSpeedUnit)
+    }
+
     fun cycleUnit(metric: Metric) {
         val index = (_units.value.getValue(metric) + 1) % metric.units.size
         _units.value = _units.value + (metric to index)
-        preferences.edit { putInt("unit_${metric.name}", index) }
+        preferences.edit { putInt(metric.preferenceKey, index) }
+    }
+
+    fun applyAviationUnits() {
+        val aviationUnits = Metric.entries.associateWith { it.aviationUnitIndex }
+        preferences.edit {
+            for ((metric, index) in aviationUnits) putInt(metric.preferenceKey, index)
+        }
+        _units.value = aviationUnits
     }
 
     fun setLanguage(language: AppLanguage) {
@@ -150,13 +177,32 @@ internal class SensorTracking(private val context: Context) : LocationListener, 
 
     fun reset() {
         recorder.reset()
-        preferences.edit {
-            remove("trip_elapsed")
-            remove("trip_distance")
-            remove("trip_max_speed")
-        }
+        preferences.edit { clearCurrentTrip() }
         startError = false
         publish()
+    }
+
+    fun finish(): CompletedTrip? {
+        if (recorder.phase != TripPhase.RUNNING && recorder.phase != TripPhase.PAUSED) return null
+        val trip = CompletedTrip(UUID.randomUUID().toString(), System.currentTimeMillis(), recorder.snapshot(SystemClock.elapsedRealtime()))
+        val updatedHistory = listOf(trip) + _history.value
+        preferences.edit {
+            putString("trip_history", writeTripHistory(updatedHistory))
+            clearCurrentTrip()
+        }
+        recorder.reset()
+        _history.value = updatedHistory
+        startError = false
+        publish()
+        return trip
+    }
+
+    private fun android.content.SharedPreferences.Editor.clearCurrentTrip() {
+        remove("trip_elapsed")
+        remove("trip_distance")
+        remove("trip_max_speed")
+        remove("trip_max_altitude")
+        remove("trip_altitude_msl")
     }
 
     @SuppressLint("MissingPermission")
@@ -194,23 +240,37 @@ internal class SensorTracking(private val context: Context) : LocationListener, 
             aboveSeaLevel -> location.mslAltitudeMeters
             location.hasAltitude() -> location.altitude
             else -> null
-        }
+        }?.takeIf { it.isFinite() }
+        val altitudeAccuracy = when {
+            altitude == null -> null
+            Build.VERSION.SDK_INT >= 34 && aboveSeaLevel ->
+                if (location.hasMslAltitudeAccuracy()) location.mslAltitudeAccuracyMeters else null
+            location.hasVerticalAccuracy() -> location.verticalAccuracyMeters
+            else -> null
+        }?.takeIf { it.isFinite() && it >= 0f }
         val newFix = Fix(
             elapsedMs = fixTime,
             latitude = location.latitude,
             longitude = location.longitude,
             accuracyMeters = accuracy,
             speedMps = speed,
-            altitudeMeters = altitude?.takeIf { it.isFinite() },
+            altitudeMeters = altitude,
             altitudeAboveSeaLevel = aboveSeaLevel,
             bearing = location.bearing.takeIf {
                 location.hasBearing() && it.isFinite() && (speed ?: 0.0) >= 1.5 &&
                     (!location.hasBearingAccuracy() || location.bearingAccuracyDegrees <= 45)
             },
+            altitudeAccuracyMeters = altitudeAccuracy?.toDouble(),
         )
         fix = newFix
-        if (accuracy <= MAX_ACCURACY_METERS) recorder.record(newFix)
-        else recorder.breakDistanceSegment()
+        if (accuracy <= MAX_ACCURACY_METERS) {
+            verticalSpeedMps = verticalSpeedEstimator.update(newFix)
+            recorder.record(newFix)
+        } else {
+            verticalSpeedEstimator.clear()
+            verticalSpeedMps = null
+            recorder.breakDistanceSegment()
+        }
         publish(now)
     }
 
@@ -250,6 +310,8 @@ internal class SensorTracking(private val context: Context) : LocationListener, 
 
     private fun clearFix() {
         fix = null
+        verticalSpeedMps = null
+        verticalSpeedEstimator.clear()
         recorder.breakDistanceSegment()
     }
 
@@ -271,6 +333,7 @@ internal class SensorTracking(private val context: Context) : LocationListener, 
             phase = recorder.phase,
             trip = recorder.snapshot(nowMs),
             startError = startError,
+            verticalSpeedMps = verticalSpeedMps,
         )
     }
 
@@ -281,6 +344,9 @@ internal class SensorTracking(private val context: Context) : LocationListener, 
             distanceMeters = Double.fromBits(preferences.getLong("trip_distance", 0L)),
             maxSpeedMps = preferences.getLong("trip_max_speed", Double.NaN.toBits())
                 .let(Double::fromBits).takeIf { it.isFinite() },
+            maxAltitude = preferences.getLong("trip_max_altitude", Double.NaN.toBits())
+                .let(Double::fromBits).takeIf { it.isFinite() }
+                ?.let { AltitudePeak(it, preferences.getBoolean("trip_altitude_msl", false)) },
         )
     }
 
@@ -291,6 +357,8 @@ internal class SensorTracking(private val context: Context) : LocationListener, 
             putLong("trip_elapsed", trip.elapsedMs)
             putLong("trip_distance", trip.distanceMeters.toBits())
             putLong("trip_max_speed", (trip.maxSpeedMps ?: Double.NaN).toBits())
+            putLong("trip_max_altitude", (trip.maxAltitude?.meters ?: Double.NaN).toBits())
+            putBoolean("trip_altitude_msl", trip.maxAltitude?.aboveSeaLevel == true)
         }
     }
 

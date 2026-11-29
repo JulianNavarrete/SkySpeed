@@ -12,11 +12,12 @@ private const val KMH_PER_MPS = 3.6
 private const val SPEED_DECIMAL_LIMIT_KMH = 100
 private const val METERS_PER_MILE = 1609.344
 
-internal enum class Metric(val units: List<DisplayUnit>) {
-    SPEED(listOf(DisplayUnit("km/h", KMH_PER_MPS), DisplayUnit("kt", 3600.0 / 1852), DisplayUnit("mph", 3600.0 / METERS_PER_MILE))),
-    DISTANCE(listOf(DisplayUnit("km", 0.001, 2), DisplayUnit("NM", 1.0 / 1852, 2), DisplayUnit("mi", 1.0 / METERS_PER_MILE, 2))),
-    ALTITUDE(listOf(DisplayUnit("m", 1.0), DisplayUnit("ft", 1.0 / 0.3048))),
-    PRESSURE(listOf(DisplayUnit("hPa", 1.0, 1), DisplayUnit("inHg", 1.0 / 33.8638867, 2), DisplayUnit("atm", 1.0 / 1013.25, 3)));
+internal enum class Metric(val units: List<DisplayUnit>, val aviationUnitIndex: Int) {
+    SPEED(listOf(DisplayUnit("km/h", KMH_PER_MPS), DisplayUnit("kt", 3600.0 / 1852), DisplayUnit("mph", 3600.0 / METERS_PER_MILE)), aviationUnitIndex = 1),
+    DISTANCE(listOf(DisplayUnit("km", 0.001, 2), DisplayUnit("NM", 1.0 / 1852, 2), DisplayUnit("mi", 1.0 / METERS_PER_MILE, 2)), aviationUnitIndex = 1),
+    ALTITUDE(listOf(DisplayUnit("m", 1.0), DisplayUnit("ft", 1.0 / 0.3048)), aviationUnitIndex = 1),
+    VERTICAL_SPEED(listOf(DisplayUnit("m/min", 60.0), DisplayUnit("ft/min", 60.0 / 0.3048)), aviationUnitIndex = 1),
+    PRESSURE(listOf(DisplayUnit("hPa", 1.0, 1), DisplayUnit("inHg", 1.0 / 33.8638867, 2), DisplayUnit("atm", 1.0 / 1013.25, 3)), aviationUnitIndex = 1);
 
     fun unitAt(index: Int) = units.getOrElse(index) { units[0] }
 }
@@ -57,13 +58,19 @@ internal data class Fix(
     val altitudeMeters: Double?,
     val altitudeAboveSeaLevel: Boolean,
     val bearing: Float?,
+    val altitudeAccuracyMeters: Double? = null,
 )
 
 internal data class TripSummary(
     val elapsedMs: Long = 0,
     val distanceMeters: Double = 0.0,
     val maxSpeedMps: Double? = null,
+    val maxAltitude: AltitudePeak? = null,
 )
+
+internal data class AltitudePeak(val meters: Double, val aboveSeaLevel: Boolean)
+
+internal data class CompletedTrip(val id: String, val finishedAtMs: Long, val summary: TripSummary)
 
 internal data class SensorReading(val available: Boolean = false, val value: Double? = null)
 
@@ -80,6 +87,7 @@ internal data class Telemetry(
     val phase: TripPhase = TripPhase.IDLE,
     val trip: TripSummary = TripSummary(),
     val startError: Boolean = false,
+    val verticalSpeedMps: Double? = null,
 )
 
 internal class TripRecorder(initial: TripSummary?) {
@@ -142,6 +150,14 @@ internal class TripRecorder(initial: TripSummary?) {
 
         fix.speedMps?.let { speed ->
             summary = summary.copy(maxSpeedMps = max(summary.maxSpeedMps ?: 0.0, speed))
+        }
+        fix.altitudeMeters?.let { meters ->
+            val previous = summary.maxAltitude
+            // Elevations using different reference surfaces cannot be compared.
+            val useReading = previous == null ||
+                (fix.altitudeAboveSeaLevel && !previous.aboveSeaLevel) ||
+                (fix.altitudeAboveSeaLevel == previous.aboveSeaLevel && meters > previous.meters)
+            if (useReading) summary = summary.copy(maxAltitude = AltitudePeak(meters, fix.altitudeAboveSeaLevel))
         }
 
         val anchor = distanceAnchor

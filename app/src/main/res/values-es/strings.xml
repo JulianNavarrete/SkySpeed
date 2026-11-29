@@ -11,6 +11,9 @@
     <string name="ambient_temperature">Temperatura ambiente</string>
     <string name="relative_humidity">Humedad relativa</string>
     <string name="mean_sea_level">Nivel del mar</string>
+    <string name="vertical_accuracy">Precisión vertical · ± %1$s %2$s</string>
+    <string name="vertical_speed">Velocidad vertical</string>
+    <string name="aviation_units">Unidades de aviación</string>
     <string name="wgs84_ellipsoid">Elipsoide WGS84</string>
     <string name="barometer_unavailable">Barómetro no disponible</string>
     <string name="waiting_for_sensor">Esperando lectura</string>
@@ -29,7 +32,13 @@
     <string name="resume_trip">Reanudar</string>
     <string name="reset_trip">Reiniciar</string>
     <string name="reset_trip_question">¿Reiniciar el recorrido?</string>
-    <string name="reset_trip_detail">Se borrarán el tiempo, la distancia y la velocidad máxima del recorrido actual.</string>
+    <string name="reset_trip_detail">Se descartarán el recorrido actual y sus datos.</string>
+    <string name="finish_trip">Finalizar recorrido</string>
+    <string name="trip_history">Historial de recorridos</string>
+    <string name="trip_summary">Resumen del recorrido</string>
+    <string name="no_completed_trips">Todavía no hay recorridos finalizados.</string>
+    <string name="max_altitude">Altitud máxima</string>
+    <string name="close">Cerrar</string>
     <string name="cancel">Cancelar</string>
     <string name="start_trip_error">No se pudo iniciar el recorrido. Revisá la ubicación y volvé a intentar.</string>
     <string name="trip_notification_channel">Recorridos</string>
